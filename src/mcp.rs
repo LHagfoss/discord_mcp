@@ -276,11 +276,13 @@ impl DiscordServer {
         &self,
         Parameters(request): Parameters<PaginationRequest>,
     ) -> CallToolResult {
-        match browser::list_friends(
+        match browser::contacts(
             request.offset.unwrap_or(0),
             request.limit.unwrap_or(20),
             request.query.as_deref(),
             request.sort.as_deref(),
+            false,
+            false,
         )
         .await
         {
@@ -473,12 +475,25 @@ impl rmcp::ServerHandler for DiscordServer {
     }
 }
 
+#[derive(Debug, clap::Args)]
+pub struct Contacts {
+    #[command(flatten)]
+    page: PaginationRequest,
+    /// Show online friends only.
+    #[arg(long)]
+    online: bool,
+}
 #[derive(Debug, clap::Subcommand)]
 pub enum Operation {
     Overview,
     ListServers(PaginationRequest),
-    ListFriends(PaginationRequest),
+    /// Scan the All or Online tab, including rows loaded while scrolling.
+    #[command(alias = "friends")]
+    ListFriends(Contacts),
+    /// Read direct messages and friends in one browser session.
+    Inbox(Contacts),
     ListChannels(ChannelRequest),
+    #[command(alias = "dms")]
     ListDms(PaginationRequest),
     GetMessages(MessagesRequest),
     SendMessage(SendMessageRequest),
@@ -488,10 +503,24 @@ pub enum Operation {
 impl Operation {
     pub async fn run(self) -> anyhow::Result<()> {
         let server = DiscordServer::default();
+        let inbox = matches!(&self, Self::Inbox(_));
         let result = match self {
             Operation::Overview => server.get_discord_overview().await,
             Operation::ListServers(args) => server.list_servers(Parameters(args)).await,
-            Operation::ListFriends(args) => server.list_friends(Parameters(args)).await,
+            Operation::ListFriends(args) | Operation::Inbox(args) => {
+                let page = args.page;
+                let value = browser::contacts(
+                    page.offset.unwrap_or(0),
+                    page.limit.unwrap_or(20),
+                    page.query.as_deref(),
+                    page.sort.as_deref(),
+                    args.online,
+                    inbox,
+                )
+                .await?;
+                println!("{}", serde_json::to_string_pretty(&value)?);
+                return Ok(());
+            }
             Operation::ListChannels(args) => server.list_channels(Parameters(args)).await,
             Operation::ListDms(args) => server.list_dms(Parameters(args)).await,
             Operation::GetMessages(args) => server.get_messages(Parameters(args)).await,

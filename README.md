@@ -95,3 +95,12 @@ discord list-servers
 ```
 
 Use `discord login` for initial setup and `discord overview` to check the session. Commands reuse the browser profile. Message writes require `--confirm`. Message arguments may appear in shell history.
+
+### Quick reads
+
+- `discord inbox --limit 10` reads both lists in one browser session. Pagination applies separately to friends and DMs. Check `friends.error` if Discord did not expose the requested tab.
+- `discord friends --online` selects Online. Without this flag it selects All.
+- `discord friends --query Alex --limit 100` searches loaded labels and secondary names.
+- `discord dms --limit 5` returns sidebar order, which may include pinned chats.
+
+The friend scan uses English tab labels or matching tab IDs, scrolls up to 40 times, and returns at most 200 rows before filtering. It restores the scroll position but leaves the selected tab active. Check warnings for partial scans.

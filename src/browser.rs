@@ -221,11 +221,11 @@ async fn page_snapshot(page: &chromiumoxide::Page) -> Result<PageSnapshot> {
 
 async fn wait_for_discord(page: &chromiumoxide::Page) -> Result<PageSnapshot> {
     let mut snapshot = page_snapshot(page).await?;
-    for _ in 0..40 {
-        if snapshot.authenticated {
+    for _ in 0..160 {
+        if snapshot.authenticated || looks_like_login_page(&snapshot.visible_text) {
             return Ok(snapshot);
         }
-        sleep(Duration::from_millis(500)).await;
+        sleep(Duration::from_millis(125)).await;
         snapshot = page_snapshot(page).await?;
     }
     Ok(snapshot)
@@ -292,9 +292,6 @@ async fn finish(mut session: BrowserSession) -> Result<()> {
 
 async fn prepared_page() -> Result<BrowserSession> {
     let session = open_discord(false).await?;
-    if session.owns_browser {
-        session.page.goto(discord_url()).await?;
-    }
     let snapshot = match wait_for_discord(&session.page).await {
         Ok(snapshot) => snapshot,
         Err(error) => {
@@ -395,11 +392,20 @@ async fn click_item_id(page: &chromiumoxide::Page, item_id: &str) -> Result<bool
 
 #[derive(Debug, serde::Deserialize)]
 struct EvaluatedItems {
+    complete: Option<bool>,
     items: Vec<UiItem>,
     total: usize,
 }
 
 async fn evaluate_items(page: &chromiumoxide::Page, kind: &str) -> Result<EvaluatedItems> {
+    if matches!(kind, "friends" | "online") {
+        let tab = if kind == "friends" { "all" } else { "online" };
+        return page
+            .evaluate(include_str!("friends.js").replace("__FILTER__", tab))
+            .await?
+            .into_value()
+            .map_err(Into::into);
+    }
     let kind = serde_json::to_string(kind)?;
     page.evaluate(format!(
         r#"() => {{
@@ -419,13 +425,10 @@ async fn evaluate_items(page: &chromiumoxide::Page, kind: &str) -> Result<Evalua
             if (kind === 'servers') selector = '[data-list-id="guildsnav"] [data-list-item-id], [data-list-id="guildsnav"] [role="button"], nav[aria-label*="server" i] [role="button"]';
             if (kind === 'channels') selector = '[data-list-item-id^="channels___"], [data-list-id^="channels"] [role="treeitem"], [data-list-id^="channels"] [role="link"], [aria-label*="channel" i][role="link"]';
             if (kind === 'dms') selector = '[data-list-id="private-channels"] [role="listitem"], [data-list-id="private-channels"] [role="link"], [data-list-item-id^="private-channels-"]';
-            if (kind === 'friends') selector = '[data-list-item-id^="friends___"], [data-list-item-id^="people___"], [class*="peopleListItem" i], main [role="listitem"]';
             document.querySelectorAll(selector || '').forEach(element => {{
                 const rawLabel = element.getAttribute('aria-label') || element.getAttribute('title') || element.innerText || element.textContent;
                 const secondary = element.getAttribute('data-list-item-id') || element.getAttribute('role');
-                const raw = kind === 'friends'
-                    ? (rawLabel || '').split(/\n+/).map(value => normalize(value)).find(Boolean) || ''
-                    : normalize(rawLabel);
+                const raw = normalize(rawLabel);
                 if (!raw) return;
                 if (kind === 'servers' && (element.getAttribute('data-list-item-id') === 'guildsnav___home' || /add a server|explore discoverable|download apps|^direct messages$/i.test(raw))) return;
                 if (kind === 'channels' && /^voice channels?$|^text channels?$/i.test(raw)) return;
@@ -438,7 +441,7 @@ async fn evaluate_items(page: &chromiumoxide::Page, kind: &str) -> Result<Evalua
                 const channelType = kind === 'channels'
                     ? /category/i.test(raw) ? 'category' : /voice/i.test(raw) ? 'voice' : 'text'
                     : null;
-                add(element, cleaned, secondary, kind === 'channels' ? channelType : kind === 'dms' ? 'dm' : kind === 'friends' ? 'friend' : 'server');
+                add(element, cleaned, secondary, kind === 'channels' ? channelType : kind === 'dms' ? 'dm' : 'server');
             }});
             return {{ items: result.slice(0, {MAX_ITEMS}), total: result.length }};
         }}"#
@@ -465,9 +468,13 @@ async fn result_items(
         .items
         .into_iter()
         .filter(|item| {
-            query_lower
-                .as_ref()
-                .is_none_or(|query| item.label.to_lowercase().contains(query))
+            query_lower.as_ref().is_none_or(|query| {
+                item.label.to_lowercase().contains(query)
+                    || item
+                        .secondary_label
+                        .as_ref()
+                        .is_some_and(|v| v.to_lowercase().contains(query))
+            })
         })
         .collect::<Vec<_>>();
     match sort.as_str() {
@@ -484,7 +491,11 @@ async fn result_items(
         .skip(offset)
         .take(limit)
         .collect::<Vec<_>>();
-    if evaluated.total == 0 {
+    if evaluated.complete == Some(false) {
+        warnings
+            .push("Friend scan stopped before reaching the end. Results may be partial.".into());
+    }
+    if evaluated.total == 0 && evaluated.complete.is_none() {
         warnings.push(format!(
             "The current Discord UI did not expose {kind} in the visible DOM; use inspect_discord_page to capture the current page shape."
         ));
@@ -593,35 +604,22 @@ pub async fn list_dms(
     result
 }
 
-pub async fn list_friends(
+pub async fn contacts(
     offset: u32,
     limit: u32,
     query: Option<&str>,
     sort: Option<&str>,
-) -> Result<ItemsResult> {
+    online: bool,
+    inbox: bool,
+) -> Result<serde_json::Value> {
     let session = prepared_page().await?;
-    let result = async {
-        let mut warnings = Vec::new();
-        if !click_named(&session.page, "Friends", "home").await? {
-            warnings.push(
-                "Could not find the Friends view; friend rows were read from the current page."
-                    .to_string(),
-            );
-        } else {
-            sleep(Duration::from_millis(700)).await;
-        }
-        result_items(
-            &session,
-            "friends",
-            offset as usize,
-            page_limit(limit),
-            query,
-            sort,
-            warnings,
-        )
-        .await
-    }
-    .await;
+    let result=async {
+let list=|kind: &'static str|result_items(&session,kind,offset as usize,page_limit(limit),query,sort,Vec::new());
+let friends=list(if online {"online"}else{"friends"}).await;
+if !inbox {return Ok(serde_json::to_value(friends?)?);}
+let dms=list("dms").await?;
+Ok(serde_json::json!({"dms":dms,"friends":match friends {Ok(rows)=>serde_json::to_value(rows)?, Err(error)=>serde_json::json!({"error":error.to_string()})}}))
+}.await;
     finish(session).await?;
     result
 }
