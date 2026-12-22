@@ -63,123 +63,157 @@ impl DiscordServer {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ChannelRequest {
     /// Optional exact visible server label. Omit for the current server/channel view.
     #[serde(default)]
+    #[arg(long)]
     pub server_name: Option<String>,
     /// Number of entries to skip. Pagination is over currently visible UI rows.
     #[serde(default)]
+    #[arg(long)]
     pub offset: Option<u32>,
     /// Number of entries to return. Defaults to 20 and is capped at 200.
     #[serde(default)]
+    #[arg(long)]
     pub limit: Option<u32>,
     /// Optional case-insensitive substring filter applied to visible labels.
     #[serde(default)]
+    #[arg(long)]
     pub query: Option<String>,
     /// Optional ordering: `ui` (default), `label_asc`, or `label_desc`.
     #[serde(default)]
+    #[arg(long)]
     pub sort: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PaginationRequest {
     /// Number of entries to skip. Pagination is over currently visible UI rows.
     #[serde(default)]
+    #[arg(long)]
     pub offset: Option<u32>,
     /// Number of entries to return. Defaults to 20 and is capped at 200.
     #[serde(default)]
+    #[arg(long)]
     pub limit: Option<u32>,
     /// Optional case-insensitive substring filter applied to visible labels.
     #[serde(default)]
+    #[arg(long)]
     pub query: Option<String>,
     /// Optional ordering: `ui` (default), `label_asc`, or `label_desc`.
     #[serde(default)]
+    #[arg(long)]
     pub sort: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MessagesRequest {
     /// Exact visible channel, DM, or group DM label.
+    #[arg(long)]
     pub channel_name: String,
     /// Stable visible DOM ID returned by list_dms or list_channels. Preferred when available.
     #[serde(default)]
+    #[arg(long)]
     pub channel_id: Option<String>,
     /// Optional exact visible server label when channel_name is a server channel.
     #[serde(default)]
+    #[arg(long)]
     pub server_name: Option<String>,
     /// Number of messages to skip from the newest visible messages.
     #[serde(default)]
+    #[arg(long)]
     pub offset: Option<u32>,
     /// Number of visible messages to return. Defaults to 20 and is capped at 100.
     #[serde(default)]
+    #[arg(long)]
     pub limit: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SendMessageRequest {
     /// Exact visible channel, DM, or group DM label.
+    #[arg(long)]
     pub channel_name: String,
     /// Stable visible DOM ID returned by list_dms or list_channels. Preferred when available.
     #[serde(default)]
+    #[arg(long)]
     pub channel_id: Option<String>,
     /// Optional exact visible server label when channel_name is a server channel.
     #[serde(default)]
+    #[arg(long)]
     pub server_name: Option<String>,
     /// Message text. Discord's visible composer limit is 2,000 characters.
+    #[arg(long)]
     pub message: String,
     /// Required to perform the external send. Omit or set false for a preview.
     #[serde(default)]
+    #[arg(long)]
     pub confirm: bool,
     /// When true, clear an existing composer draft before typing and sending.
     #[serde(default)]
+    #[arg(long)]
     pub clear_draft: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ReplyMessageRequest {
     /// Exact visible channel, DM, or group DM label.
+    #[arg(long)]
     pub channel_name: String,
     /// Stable visible DOM ID returned by list_dms or list_channels. Preferred when available.
     #[serde(default)]
+    #[arg(long)]
     pub channel_id: Option<String>,
     /// Optional exact visible server label when channel_name is a server channel.
     #[serde(default)]
+    #[arg(long)]
     pub server_name: Option<String>,
     /// Message ID returned by get_messages when Discord exposes one.
     #[serde(default)]
+    #[arg(long)]
     pub message_id: Option<String>,
     /// Exact or distinctive visible message text, used when no message ID is available.
     #[serde(default)]
+    #[arg(long)]
     pub message_text: Option<String>,
     /// Reply text. Discord's visible composer limit is 2,000 characters.
+    #[arg(long)]
     pub message: String,
     /// Required to perform the external send. Omit or set false for a preview.
     #[serde(default)]
+    #[arg(long)]
     pub confirm: bool,
     /// When true, clear an existing composer draft before typing and sending the reply.
     #[serde(default)]
+    #[arg(long)]
     pub clear_draft: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DeleteMessageRequest {
     /// Exact visible channel, DM, or group DM label.
+    #[arg(long)]
     pub channel_name: String,
     /// Stable visible DOM ID returned by list_dms or list_channels. Preferred when available.
     #[serde(default)]
+    #[arg(long)]
     pub channel_id: Option<String>,
     /// Optional exact visible server label when channel_name is a server channel.
     #[serde(default)]
+    #[arg(long)]
     pub server_name: Option<String>,
     /// Message ID returned by get_messages when Discord exposes one.
     #[serde(default)]
+    #[arg(long)]
     pub message_id: Option<String>,
     /// Exact or distinctive visible message text, used when no message ID is available.
     #[serde(default)]
+    #[arg(long)]
     pub message_text: Option<String>,
     /// Required to perform the destructive delete. Omit or set false for a preview.
     #[serde(default)]
+    #[arg(long)]
     pub confirm: bool,
 }
 
@@ -437,6 +471,57 @@ impl rmcp::ServerHandler for DiscordServer {
             )
             .with_instructions(INSTRUCTIONS)
     }
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub enum Operation {
+    Overview,
+    ListServers(PaginationRequest),
+    ListFriends(PaginationRequest),
+    ListChannels(ChannelRequest),
+    ListDms(PaginationRequest),
+    GetMessages(MessagesRequest),
+    SendMessage(SendMessageRequest),
+    ReplyMessage(ReplyMessageRequest),
+    DeleteMessage(DeleteMessageRequest),
+}
+impl Operation {
+    pub async fn run(self) -> anyhow::Result<()> {
+        let server = DiscordServer::default();
+        let result = match self {
+            Operation::Overview => server.get_discord_overview().await,
+            Operation::ListServers(args) => server.list_servers(Parameters(args)).await,
+            Operation::ListFriends(args) => server.list_friends(Parameters(args)).await,
+            Operation::ListChannels(args) => server.list_channels(Parameters(args)).await,
+            Operation::ListDms(args) => server.list_dms(Parameters(args)).await,
+            Operation::GetMessages(args) => server.get_messages(Parameters(args)).await,
+            Operation::SendMessage(args) => server.send_message(Parameters(args)).await,
+            Operation::ReplyMessage(args) => server.reply_message(Parameters(args)).await,
+            Operation::DeleteMessage(args) => server.delete_message(Parameters(args)).await,
+        };
+        let text = result
+            .content
+            .iter()
+            .filter_map(|block| block.as_text())
+            .map(|t| t.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if result.is_error == Some(true) {
+            anyhow::bail!("{text}")
+        }
+        if let Some(value) = result.structured_content {
+            println!("{}", serde_json::to_string_pretty(&value)?);
+        } else {
+            println!("{text}");
+        }
+        Ok(())
+    }
+}
+#[test]
+fn terminal_commands_parse() {
+    use clap::{CommandFactory, Parser};
+    crate::cli::Cli::command().debug_assert();
+    assert!(crate::cli::Cli::try_parse_from(["app", "overview"]).is_ok());
 }
 
 pub async fn serve() -> Result<()> {
