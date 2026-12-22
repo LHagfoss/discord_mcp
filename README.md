@@ -83,3 +83,15 @@ cargo build --release
 ~~~
 
 Sending and deletion are confirmation-gated; sending refuses to overwrite an existing composer draft. The adapter uses the rendered Discord UI and does not use direct Discord API integration.
+
+## Terminal commands
+
+```sh
+nice -n 15 cargo install --path . --locked --jobs 1
+mkdir -p ~/.local/bin
+ln -s ~/.cargo/bin/discord_mcp ~/.local/bin/discord
+discord --help
+discord list-servers
+```
+
+Use `discord login` for initial setup and `discord overview` to check the session. Commands reuse the browser profile. Message writes require `--confirm`. Message arguments may appear in shell history.

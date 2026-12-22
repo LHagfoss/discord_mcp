@@ -20,6 +20,7 @@ async fn main() -> Result<()> {
         .init();
 
     match Cli::parse().command {
+        Command::Operation(op) => op.run().await?,
         Command::Login => browser::login().await?,
         Command::Status => browser::status().await?,
         Command::Inspect => browser::inspect().await?,

@@ -7,7 +7,7 @@ pub const DEFAULT_HTTP_HOST: &str = "127.0.0.1";
 pub const DEFAULT_HTTP_PORT: u16 = 3032;
 
 #[derive(Debug, Parser)]
-#[command(name = "discord_mcp", about = "Local Discord tools for MCP")]
+#[command(name = "discord", about = "Discord servers, channels and messages")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -15,6 +15,8 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    #[command(flatten)]
+    Operation(crate::mcp::Operation),
     /// Open a dedicated browser profile and wait for a normal Discord login.
     Login,
     /// Read and print a small authenticated Discord overview.
